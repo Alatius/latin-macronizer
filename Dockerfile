@@ -55,7 +55,8 @@ COPY --from=builder /usr/local/bin/rft-train /usr/local/bin/
 # Install Python packages.
 RUN python3 -m venv /opt/venv && \
     /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
-    /opt/venv/bin/pip install --no-cache-dir debugpy && \
+    /opt/venv/bin/pip install --no-cache-dir debugpy \
+        "latin-numerals @ git+https://github.com/whothefluff/latin-numerals@c427ff1d9291f84d09caac86180d0a82a378a41a" && \
     # Ensure the venv is also owned by the appuser
     chown -R appuser:appgroup /opt/venv
 # Copy application code
