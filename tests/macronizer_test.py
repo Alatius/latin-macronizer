@@ -2035,3 +2035,92 @@ class TestSplittokensDoesNotOverSplit:
 
         assert [tok.text for tok in t.tokens] == ["respublica"]
         assert newwords == set()
+
+
+class TestNumeralsBySpellingAlone:
+
+    @pytest.fixture(name="structured_output_of_the_words")
+    def structured_output_of_the_words_fixture(self, functional_macronizer, mocker):
+        mocker.patch.dict(functional_macronizer.tag_to_endings, {"TAG": ["i_i_"]})
+
+        def _structured_output_of_the_words(text, lexicon):
+            wordlist = mocker.MagicMock()
+            wordlist.formtotaglemmaaccents = lexicon
+            tokenization = functional_macronizer.Tokenization(text)
+            for token in tokenization.tokens:
+                token.tag = "TAG"
+            tokenization.getaccents(wordlist)
+            return [
+                result
+                for result in tokenization.get_structured_output(
+                    domacronize=True,
+                    alsomaius=False,
+                    performutov=False,
+                    performitoj=False,
+                )
+                if result["is_word"]
+            ]
+
+        return _structured_output_of_the_words
+
+    @pytest.mark.parametrize(
+        "lexicon",
+        [
+            pytest.param({}, id="against the tagger's ending for an unknown word"),
+            pytest.param(
+                {"iii": [("TAG", "iii", "i_i_i_")]}, id="against a word of the lexicon"
+            ),
+        ],
+    )
+    def test_a_numeral_keeps_its_printed_letters_with_no_uncertain_one(
+        self, structured_output_of_the_words, lexicon
+    ):
+        assert structured_output_of_the_words("III", lexicon) == [
+            {
+                "word": "III",
+                "is_word": True,
+                "macronized": "III",
+                "uncertainty_mask": 0,
+                "candidates": [],
+            }
+        ]
+
+    def test_a_spelling_of_a_numeral_and_of_a_word_is_read_as_the_word(
+        self, structured_output_of_the_words
+    ):
+        lexicon = {"vi": [("TAG", "vis", "vi_")]}
+
+        assert structured_output_of_the_words("vi", lexicon) == [
+            {
+                "word": "vi",
+                "is_word": True,
+                "macronized": "vī",
+                "uncertainty_mask": 0,
+                "candidates": [],
+            }
+        ]
+
+    def test_a_numeral_by_the_marks_of_its_text_alone_is_read_as_an_unknown_word(
+        self, structured_output_of_the_words
+    ):
+        assert structured_output_of_the_words("xxxviiidccc", {}) == [
+            {
+                "word": "xxxviiidccc",
+                "is_word": True,
+                "macronized": "xxxviiidccc",
+                "uncertainty_mask": (1 << len("xxxviiidccc")) - 1,
+                "candidates": [],
+            }
+        ]
+
+    def test_a_numeral_with_an_enclitic_after_it_in_one_token_is_no_numeral(
+        self, macronizer, mocker
+    ):
+        t = macronizer.Tokenization("xiique")
+
+        t.splittokens(_wordlist_stub(mocker, unknown={"xiique"}))
+
+        assert [(tok.text, tok.is_a_numeral_by_spelling_alone) for tok in t.tokens] == [
+            ("xii", False),
+            ("que", False),
+        ]

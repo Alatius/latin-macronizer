@@ -26,6 +26,8 @@ from html import escape
 from tempfile import NamedTemporaryFile
 from typing import List, Tuple, TypedDict
 
+import latin_numerals
+
 import postags
 from lemmas import lemma_frequency, word_lemma_freq, wordform_to_corpus_lemmas
 from macronized_endings import tag_to_endings
@@ -522,6 +524,7 @@ class Token:
         self.is_context_start = False
         self.endssentence = False
         self.isunknown = False
+        self.is_a_numeral_by_spelling_alone = False
 
     # enddef
 
@@ -890,6 +893,18 @@ class Tokenization:
 
             self.tokens.append(token)
         self.scannedfeet = []
+        tokens_without_white_space = [
+            token for token in self.tokens if not token.isspace
+        ]
+        recognitions = latin_numerals.recognize(
+            [latin_numerals.Token(token.text) for token in tokens_without_white_space]
+        )
+        for token, recognition in zip(tokens_without_white_space, recognitions):
+            # Plain text has neither a numeral's marks nor a choice between the numeral
+            # and the word of one spelling, so any other recognition leaves a word
+            token.is_a_numeral_by_spelling_alone = (
+                recognition is latin_numerals.Recognition.NUMERAL
+            )
 
     # enddef
 
@@ -1214,6 +1229,9 @@ class Tokenization:
 
                 tag = token.tag
                 lemma = token.lemma
+                if token.is_a_numeral_by_spelling_alone:
+                    token.accented = [token.text]
+                    continue
                 if token.isenclitic:
                     token.accented = (
                         ["ve"] if token.text.lower() == "ue" else [token.text.lower()]
